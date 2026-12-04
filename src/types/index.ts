@@ -174,6 +174,7 @@ export interface UserAccount {
   isGuest: boolean;
   claimedOffer?: boolean;
   avatarInitials?: string;
+  photoURL?: string;
   themePreference?: ThemePreference;
 }
 

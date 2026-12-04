@@ -747,4 +747,321 @@ export const CMA_QUESTIONS: Question[] = [
     },
     difficulty: 'Hard',
   },
+  {
+    id: 'cma-p1-008',
+    part: 'part1',
+    domain: 'Performance Management',
+    subtopic: 'Responsibility Accounting',
+    scenario:
+      'Digital Tech uses an accounting system that charges costs to the manager who has the authority to make decisions incurring the costs. For example, if a sales manager authorizes a rush order that results in additional manufacturing costs, then these additional costs are charged to the sales manager.',
+    questionText: 'This type of accounting system is known as:',
+    options: [
+      { id: 'A', text: 'Responsibility accounting.' },
+      { id: 'B', text: 'Functional accounting.' },
+      { id: 'C', text: 'Transfer-pricing accounting.' },
+      { id: 'D', text: 'Program budgeting.' },
+    ],
+    correctOption: 'A',
+    conciseHint:
+      'Costs and revenues should be assigned to the organizational subunit and manager possessing direct decision-making authority and control over them.',
+    explanation: {
+      summary:
+        'Responsibility accounting assigns revenues, costs, and/or investments to the specific manager who holds authority and controllability over those items.',
+      steps: [
+        {
+          stepTitle: 'Step 1: Identify Controllability Principle',
+          detail:
+            'Under responsibility accounting, managers are evaluated only on items they can influence. Because the sales manager authorized the rush order, the incremental manufacturing costs are controllable by the sales manager and charged to that responsibility center.',
+          mathFormula: 'Cost Assignment = Manager with Decision Authority',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Correct. Responsibility accounting traces costs to the manager who has authority to incur them.',
+        B: 'Incorrect. Functional accounting classifies costs strictly by department function (e.g., manufacturing vs. selling) regardless of who authorized them.',
+        C: 'Incorrect. Transfer pricing governs internal prices charged between divisions for intermediate goods or services.',
+        D: 'Incorrect. Program budgeting allocates resources across specific organizational programs rather than tracing authority.',
+      },
+    },
+    difficulty: 'Exam Standard',
+    isFreeTrialSample: true,
+  },
+  {
+    id: 'cma-p1-009',
+    part: 'part1',
+    domain: 'External Financial Reporting Decisions',
+    subtopic: 'Inventory Valuation (LCM / LCNRV)',
+    scenario:
+      'Vanguard Retail uses the FIFO cost flow assumption for inventory valuation under US GAAP. At year-end, Product X has a historical FIFO cost of $48 per unit, an estimated selling price of $52 per unit, and estimated costs to complete and sell of $7 per unit. The replacement cost is $43 per unit.',
+    questionText: 'At what carrying amount per unit should Product X be reported on Vanguard’s balance sheet under US GAAP?',
+    options: [
+      { id: 'A', text: '$43.00' },
+      { id: 'B', text: '$45.00' },
+      { id: 'C', text: '$48.00' },
+      { id: 'D', text: '$52.00' },
+    ],
+    correctOption: 'B',
+    conciseHint:
+      'Under US GAAP ASU 2015-11, FIFO and average-cost inventory is measured at the Lower of Cost and Net Realizable Value (LCNRV), where NRV = Selling Price - Costs to Complete and Sell.',
+    explanation: {
+      summary:
+        'For FIFO inventory under US GAAP, inventory is valued at the lower of cost ($48) or Net Realizable Value ($52 - $7 = $45). Replacement cost is ignored for FIFO/average cost.',
+      steps: [
+        {
+          stepTitle: 'Step 1: Compute Net Realizable Value (NRV)',
+          detail: 'NRV = Estimated Selling Price ($52) - Costs to Complete & Sell ($7) = $45.00.',
+          mathFormula: 'NRV = $52 - $7 = $45.00',
+        },
+        {
+          stepTitle: 'Step 2: Apply Lower of Cost and NRV',
+          detail: 'Compare FIFO Cost ($48.00) with NRV ($45.00). The lower value is $45.00.',
+          mathFormula: 'min($48.00, $45.00) = $45.00',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Incorrect. Replacement cost ($43) applies only under Lower of Cost or Market (LIFO/retail inventory methods).',
+        B: 'Correct. FIFO inventory uses Lower of Cost and NRV = $45.00.',
+        C: 'Incorrect. Historical cost ($48) exceeds NRV and must be written down.',
+        D: 'Incorrect. $52 is the gross selling price before subtracting disposal costs.',
+      },
+    },
+    difficulty: 'Exam Standard',
+    isFreeTrialSample: true,
+  },
+  {
+    id: 'cma-p1-010',
+    part: 'part1',
+    domain: 'Internal Controls',
+    subtopic: 'COSO Internal Control Framework',
+    scenario:
+      'A multinational manufacturer establishes a confidential ethics hotline, enforces board independence on its audit committee, and ties executive incentives to verified compliance audits.',
+    questionText: 'Which component of the COSO Internal Control—Integrated Framework do these practices primarily support?',
+    options: [
+      { id: 'A', text: 'Control Environment' },
+      { id: 'B', text: 'Control Activities' },
+      { id: 'C', text: 'Risk Assessment' },
+      { id: 'D', text: 'Monitoring Activities' },
+    ],
+    correctOption: 'A',
+    conciseHint:
+      'The "tone at the top," integrity and ethical values, board oversight, and accountability structures form the foundation of internal control.',
+    explanation: {
+      summary:
+        'Board oversight, ethical standards, and accountability for internal control responsibilities are foundational principles of the COSO Control Environment.',
+      steps: [
+        {
+          stepTitle: 'Step 1: Map Attributes to COSO Principles',
+          detail:
+            'COSO Control Environment Principles 1, 2, and 5 cover commitment to integrity and ethical values, board independence and oversight, and holding individuals accountable.',
+          mathFormula: 'Tone at the Top + Board Oversight = Control Environment',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Correct. Control Environment sets the tone at the top, ethical values, and governance.',
+        B: 'Incorrect. Control Activities are specific policies/procedures like reconciliations, approvals, and segregation of duties.',
+        C: 'Incorrect. Risk Assessment identifies and analyzes risks to achieving objectives.',
+        D: 'Incorrect. Monitoring evaluates whether controls are present and functioning over time.',
+      },
+    },
+    difficulty: 'Exam Standard',
+    isFreeTrialSample: true,
+  },
+  {
+    id: 'cma-p1-011',
+    part: 'part1',
+    domain: 'Planning, Budgeting & Forecasting',
+    subtopic: 'Cash Budgeting & Collections',
+    scenario:
+      'Horizon Corp projects credit sales of $400,000 in January, $500,000 in February, and $600,000 in March. Historically, 30% of credit sales are collected in the month of sale, 50% in the month following sale, and 18% in the second month following sale, with 2% uncollectible.',
+    questionText: 'What are Horizon Corp’s total budgeted cash collections in March?',
+    options: [
+      { id: 'A', text: '$480,000' },
+      { id: 'B', text: '$502,000' },
+      { id: 'C', text: '$512,000' },
+      { id: 'D', text: '$588,000' },
+    ],
+    correctOption: 'B',
+    conciseHint:
+      'March cash collections come from 30% of March sales, 50% of February sales, and 18% of January sales.',
+    explanation: {
+      summary:
+        'Total March collections = (30% × $600,000) + (50% × $500,000) + (18% × $400,000) = $180,000 + $250,000 + $72,000 = $502,000.',
+      steps: [
+        {
+          stepTitle: 'Step 1: Compute Collections from Each Sales Month',
+          detail:
+            'From March sales: 30% × $600,000 = $180,000.\nFrom February sales: 50% × $500,000 = $250,000.\nFrom January sales: 18% × $400,000 = $72,000.',
+          mathFormula: '$180,000 + $250,000 + $72,000 = $502,000',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Incorrect. Omits collections from January sales or misapplies percentages.',
+        B: 'Correct. $180,000 + $250,000 + $72,000 = $502,000.',
+        C: 'Incorrect. Adds the 2% bad debt ($10,000) as cash collected.',
+        D: 'Incorrect. Multiplies March sales ($600,000) by 98% total collection rate.',
+      },
+    },
+    difficulty: 'Exam Standard',
+  },
+  {
+    id: 'cma-p1-012',
+    part: 'part1',
+    domain: 'Cost Management',
+    subtopic: 'Joint Product Cost Allocation',
+    scenario:
+      'Kestrel Refining processes a single raw material input costing $120,000 into two joint products, Alpha and Beta. At the split-off point, Alpha has a sales value of $160,000 and Beta has a sales value of $240,000. Beta can be processed further for $40,000 to yield a final sales value of $300,000.',
+    questionText: 'Using the Sales Value at Split-off method, how much of the $120,000 joint cost is allocated to Beta?',
+    options: [
+      { id: 'A', text: '$48,000' },
+      { id: 'B', text: '$60,000' },
+      { id: 'C', text: '$72,000' },
+      { id: 'D', text: '$78,000' },
+    ],
+    correctOption: 'C',
+    conciseHint:
+      'The Sales Value at Split-off method allocates joint costs strictly in proportion to the relative sales values at the split-off point ($160,000 vs. $240,000).',
+    explanation: {
+      summary:
+        'Total sales value at split-off = $160,000 + $240,000 = $400,000. Beta represents 60% ($240,000 / $400,000), so Beta is allocated 60% × $120,000 = $72,000.',
+      steps: [
+        {
+          stepTitle: 'Step 1: Compute Split-off Weighting',
+          detail: 'Total Split-off Value = $160,000 + $240,000 = $400,000. Beta share = $240,000 / $400,000 = 60%.',
+          mathFormula: '$240,000 / $400,000 = 60%',
+        },
+        {
+          stepTitle: 'Step 2: Allocate Joint Cost',
+          detail: 'Beta Joint Cost = 60% × $120,000 = $72,000.',
+          mathFormula: '0.60 × $120,000 = $72,000',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Incorrect. $48,000 is the joint cost allocated to Alpha (40% × $120,000).',
+        B: 'Incorrect. Allocates joint costs equally (50/50).',
+        C: 'Correct. Beta receives 60% of $120,000 = $72,000.',
+        D: 'Incorrect. Uses Net Realizable Value ($300,000 - $40,000 = $260,000) instead of Sales Value at Split-off.',
+      },
+    },
+    difficulty: 'Medium',
+  },
+  {
+    id: 'cma-p1-013',
+    part: 'part1',
+    domain: 'Technology & Analytics',
+    subtopic: 'Data Governance & Analytics Types',
+    scenario:
+      'A retail CFO wants to examine historical point-of-sale records and customer churn metrics to understand why quarterly gross margins declined in the Midwest region last year.',
+    questionText: 'Which two categories of business data analytics best align with answering "what happened" and "why did it happen"?',
+    options: [
+      { id: 'A', text: 'Predictive and Prescriptive analytics' },
+      { id: 'B', text: 'Descriptive and Diagnostic analytics' },
+      { id: 'C', text: 'Diagnostic and Predictive analytics' },
+      { id: 'D', text: 'Descriptive and Prescriptive analytics' },
+    ],
+    correctOption: 'B',
+    conciseHint:
+      'Analytics maturity progresses from Descriptive ("what happened") -> Diagnostic ("why did it happen") -> Predictive ("what will happen") -> Prescriptive ("what should we do").',
+    explanation: {
+      summary:
+        'Descriptive analytics summarizes historical outcomes ("what happened"), while Diagnostic analytics drills into root causes ("why it happened").',
+      steps: [
+        {
+          stepTitle: 'Step 1: Match Questions to Analytics Tiers',
+          detail:
+            'Summarizing last year’s margin drop is Descriptive analytics. Investigating the underlying drivers (churn, pricing, mix) is Diagnostic analytics.',
+          mathFormula: 'What happened (Descriptive) + Why (Diagnostic)',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Incorrect. Predictive forecasts future outcomes and Prescriptive recommends optimal actions.',
+        B: 'Correct. Descriptive explains what happened; Diagnostic explains why.',
+        C: 'Incorrect. Predictive focuses on future forecasting rather than historical margin decline.',
+        D: 'Incorrect. Prescriptive uses optimization/simulation for future decisions.',
+      },
+    },
+    difficulty: 'Medium',
+  },
+  {
+    id: 'cma-p1-014',
+    part: 'part1',
+    domain: 'Performance Management',
+    subtopic: 'Transfer Pricing',
+    scenario:
+      'The Battery Division of ElectroMotors produces cells with a variable cost of $45 per unit and fixed overhead of $20 per unit. The division is currently operating at full capacity and sells all units externally for $80 per unit (with $5 per unit variable selling expense that can be avoided on internal transfers).',
+    questionText: 'According to the general transfer pricing rule, what is the minimum transfer price the Battery Division should accept for an internal transfer to the Assembly Division?',
+    options: [
+      { id: 'A', text: '$45.00' },
+      { id: 'B', text: '$65.00' },
+      { id: 'C', text: '$75.00' },
+      { id: 'D', text: '$80.00' },
+    ],
+    correctOption: 'C',
+    conciseHint:
+      'Minimum Transfer Price = Outlay (Incremental) Cost + Opportunity Cost per unit. At full capacity, selling internally sacrifices external contribution margin.',
+    explanation: {
+      summary:
+        'Incremental outlay cost is $45. Opportunity cost of giving up an external sale ($80 price - $45 variable mfg - $5 variable selling) is $30. Minimum transfer price = $45 + $30 = $75 (or External Price $80 - Avoidable Selling Cost $5 = $75).',
+      steps: [
+        {
+          stepTitle: 'Step 1: Calculate Opportunity Cost at Full Capacity',
+          detail: 'External Contribution Margin = $80 - ($45 + $5) = $30 per unit.',
+          mathFormula: 'Opportunity Cost = $80 - $45 - $5 = $30',
+        },
+        {
+          stepTitle: 'Step 2: Apply General Transfer Pricing Rule',
+          detail: 'Min TP = Incremental Manufacturing Cost ($45) + Opportunity Cost ($30) = $75.',
+          mathFormula: 'Min TP = $45 + $30 = $75.00',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Incorrect. $45 ignores the opportunity cost of lost external sales at full capacity.',
+        B: 'Incorrect. $65 represents full absorption cost ($45 + $20 fixed), not the economic minimum at full capacity.',
+        C: 'Correct. $75 keeps the Battery Division indifferent between selling externally and transferring internally.',
+        D: 'Incorrect. Fails to deduct the $5 avoidable selling expense on internal transfers.',
+      },
+    },
+    difficulty: 'Hard',
+  },
+  {
+    id: 'cma-p1-015',
+    part: 'part1',
+    domain: 'External Financial Reporting Decisions',
+    subtopic: 'Lease Accounting (ASC 842)',
+    scenario:
+      'Summit Logistics enters into a 5-year non-cancelable equipment lease requiring annual payments of $25,000 at the end of each year. The equipment has an estimated useful life of 10 years, no purchase option, no title transfer, and the present value of lease payments is 62% of the equipment’s fair value.',
+    questionText: 'How should Summit Logistics classify and recognize this lease at commencement under US GAAP (ASC 842)?',
+    options: [
+      { id: 'A', text: 'Finance lease; recognize ROU asset and lease liability with front-loaded expense.' },
+      { id: 'B', text: 'Operating lease; recognize ROU asset and lease liability with straight-line lease expense.' },
+      { id: 'C', text: 'Operating lease; keep off-balance-sheet and expense $25,000 annually.' },
+      { id: 'D', text: 'Short-term lease; expense payments as incurred without balance sheet recognition.' },
+    ],
+    correctOption: 'B',
+    conciseHint:
+      'Under ASC 842, virtually all leases >12 months are recognized on the balance sheet (ROU asset + lease liability). Classification as Operating vs. Finance depends on the 5 OWNES criteria.',
+    explanation: {
+      summary:
+        'None of the 5 finance lease criteria (Ownership transfer, Written purchase option, 75%+ Net economic life, 90%+ Present value, Specialized nature) are met, so it is an Operating Lease recorded on the balance sheet with straight-line expense.',
+      steps: [
+        {
+          stepTitle: 'Step 1: Evaluate ASC 842 Finance Lease Criteria',
+          detail:
+            'Lease term is 5/10 = 50% (< 75% major part); PV is 62% (< 90% substantially all); no title transfer or purchase option. Thus, it is an Operating Lease.',
+          mathFormula: 'Term = 50% (<75%), PV = 62% (<90%) => Operating Lease',
+        },
+        {
+          stepTitle: 'Step 2: Balance Sheet & Income Statement Treatment',
+          detail:
+            'Under ASC 842, operating leases (>12 mos) still record an ROU Asset and Lease Liability on the balance sheet, while recognizing a single straight-line lease expense.',
+          mathFormula: 'On-Balance-Sheet ROU Asset + Lease Liability',
+        },
+      ],
+      distractorAnalysis: {
+        A: 'Incorrect. None of the five finance lease criteria are triggered.',
+        B: 'Correct. Classified as an operating lease with on-balance-sheet ROU asset/liability and straight-line expense.',
+        C: 'Incorrect. Off-balance-sheet operating leases were eliminated under ASC 842 for terms over 12 months.',
+        D: 'Incorrect. Short-term lease exception applies only to leases of 12 months or less.',
+      },
+    },
+    difficulty: 'Hard',
+  },
 ];

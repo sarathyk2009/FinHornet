@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -18,42 +18,51 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: 'npm'
+          node-version: 22
 
-      - name: Install dependencies
+      - name: Install Dependencies
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci || npm install --legacy-peer-deps
-          else
-            npm install --legacy-peer-deps
-          fi
+          npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Build project for GitHub Pages
-        run: npm run build
+      - name: Build Project for GitHub Pages
+        run: |
+          npm run build
+        env:
+          VITE_BASE_PATH: './'
 
-      - name: Create 404 fallback page for SPA
-        run: cp dist/index.html dist/404.html
+      - name: SPA Routing & Disable Jekyll
+        run: |
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
 
+      # Method 1: Deploy to gh-pages branch (works on all GitHub accounts with zero configuration)
+      - name: Deploy to gh-pages branch
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: dist
+          branch: gh-pages
+          clean: true
+
+      # Method 2: Official GitHub Pages artifact (for repositories with Pages Source = GitHub Actions)
       - name: Setup Pages
+        continue-on-error: true
         uses: actions/configure-pages@v5
 
-      - name: Upload artifact
+      - name: Upload Pages Artifact
+        continue-on-error: true
         uses: actions/upload-pages-artifact@v3
         with:
           path: './dist'
 
-      - name: Deploy to GitHub Pages
+      - name: Deploy Pages Action
+        continue-on-error: true
         id: deployment
         uses: actions/deploy-pages@v4

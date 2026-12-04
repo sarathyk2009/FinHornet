@@ -26,9 +26,11 @@ interface Props {
   userDiscounts?: UserDiscount[];
   coupons?: CouponCode[];
   initialEmail?: string;
+  initialName?: string;
   userId?: string;
   hasActivePass?: boolean;
   onRefreshPassStatus?: () => Promise<void> | void;
+  overrideMonthlyPrice?: number | null;
 }
 
 // 1. Dynamically load the Razorpay checkout script (https://checkout.razorpay.com/v1/checkout.js)
@@ -73,12 +75,14 @@ export const PremiumPaywallModal: React.FC<Props> = ({
   },
   userDiscounts = [],
   coupons = [],
-  initialEmail = 'sarathyk2009@gmail.com',
+  initialEmail = '',
+  initialName = '',
   userId,
   hasActivePass = false,
   onRefreshPassStatus,
+  overrideMonthlyPrice = null,
 }) => {
-  const [name, setName] = useState('Sarathy K');
+  const [name, setName] = useState(initialName || 'CMA Candidate');
   const [email, setEmail] = useState(initialEmail);
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'six_month'>('monthly');
 
@@ -95,14 +99,23 @@ export const PremiumPaywallModal: React.FC<Props> = ({
   const [paymentSuccessMessage, setPaymentSuccessMessage] = useState<string | null>(null);
   const [lastPaymentId, setLastPaymentId] = useState<string | null>(null);
 
-  // Preload Razorpay checkout script dynamically
+  // Preload Razorpay checkout script dynamically and sync authenticated candidate info on open
   useEffect(() => {
     if (isOpen) {
       loadRazorpayScript();
       setPaymentError(null);
       setPaymentSuccessMessage(null);
+      if (initialEmail) {
+        setEmail(initialEmail);
+      }
+      if (initialName) {
+        setName(initialName);
+      }
+      if (overrideMonthlyPrice) {
+        setSelectedPlan('monthly');
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, overrideMonthlyPrice, initialEmail, initialName]);
 
   if (!isOpen) return null;
 
@@ -115,7 +128,7 @@ export const PremiumPaywallModal: React.FC<Props> = ({
 
   // Compute pricing for Monthly & Six-Month plans
   const baseMonthlyRegular = pricingConfig.monthlyRegularPrice;
-  const baseMonthlyOffer = pricingConfig.monthlyOfferPrice;
+  const baseMonthlyOffer = overrideMonthlyPrice ?? pricingConfig.monthlyOfferPrice;
   const baseSixMonthRegular = pricingConfig.sixMonthRegularPrice;
   const baseSixMonthOffer = pricingConfig.sixMonthOfferPrice;
 
@@ -222,8 +235,14 @@ export const PremiumPaywallModal: React.FC<Props> = ({
 
     try {
       const effectiveUserId = userId || email.trim() || 'candidate_user';
-      const planIdToSend = selectedPlan === 'monthly' ? 'monthly_sprint' : selectedPlan;
-      const amountToSend = selectedPlan === 'monthly' ? (activeFinalPrice || 350) : (activeFinalPrice || 1499);
+      const planIdToSend =
+        selectedPlan === 'monthly'
+          ? overrideMonthlyPrice === 349
+            ? 'monthly_349'
+            : 'monthly_sprint'
+          : selectedPlan;
+      const amountToSend =
+        selectedPlan === 'monthly' ? activeFinalPrice || overrideMonthlyPrice || 399 : activeFinalPrice || 1499;
 
       // Step 1: Fetch order details from '/api/payment/create-order' AND the key from '/api/payment/config'
       const [orderRes, configRes] = await Promise.all([
@@ -401,6 +420,7 @@ export const PremiumPaywallModal: React.FC<Props> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in"
       role="dialog"
       aria-label="Monthly Pass & Billing - FinHornet"
+      data-testid="premium-paywall-modal"
     >
       <div
         className="w-full max-w-2xl rounded-3xl shadow-2xl border flex flex-col overflow-hidden max-h-[95vh]"
@@ -549,6 +569,9 @@ export const PremiumPaywallModal: React.FC<Props> = ({
                     : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
                 }`}
               >
+                <span className="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950 uppercase shadow-xs">
+                  50% OFF Launch
+                </span>
                 <div className="flex justify-between items-start mb-1">
                   <div>
                     <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">
@@ -556,11 +579,11 @@ export const PremiumPaywallModal: React.FC<Props> = ({
                     </span>
                     <span className="text-[10px] text-slate-400">Cancel anytime</span>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <span className="text-xs text-slate-400 line-through mr-1 font-mono">
                       {curr} {baseMonthlyRegular}
                     </span>
-                    <div className="text-base font-black text-amber-600 dark:text-amber-400 font-mono">
+                    <div className="text-base font-black text-amber-600 dark:text-amber-400 font-mono whitespace-nowrap">
                       {curr} {finalMonthly}{' '}
                       <span className="text-[10px] font-normal text-slate-500">/mo</span>
                     </div>
@@ -583,18 +606,18 @@ export const PremiumPaywallModal: React.FC<Props> = ({
                 <span className="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950 uppercase shadow-xs">
                   Best Value
                 </span>
-                <div className="flex justify-between items-start mb-1">
-                  <div>
+                <div className="flex justify-between items-start gap-2 mb-1">
+                  <div className="min-w-0">
                     <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block">
                       6-Month Complete Pass
                     </span>
                     <span className="text-[10px] text-slate-400">Full 6 Months Access</span>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <span className="text-xs text-slate-400 line-through mr-1 font-mono">
                       {curr} {baseSixMonthRegular}
                     </span>
-                    <div className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                    <div className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
                       {curr} {finalSixMonth}{' '}
                       <span className="text-[10px] font-normal text-slate-500">/ 6 mos</span>
                     </div>

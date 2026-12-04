@@ -25,6 +25,7 @@ interface Props {
   adminEmail: string;
   adminName: string;
   avatarInitials?: string;
+  photoURL?: string;
   pendingLeadsCount?: number;
   isDark: boolean;
   onToggleDark?: () => void;
@@ -39,6 +40,7 @@ export const AdminHeaderNav: React.FC<Props> = ({
   adminEmail,
   adminName,
   avatarInitials,
+  photoURL,
   pendingLeadsCount = 0,
   isDark,
   onToggleDark,
@@ -120,9 +122,17 @@ export const AdminHeaderNav: React.FC<Props> = ({
               }`}
               title="Open Admin Profile Menu"
             >
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 flex items-center justify-center text-slate-950 font-black text-xs shadow-xs shrink-0 ring-1 ring-amber-400/30">
-                {initials}
-              </div>
+              {photoURL ? (
+                <img
+                  src={photoURL}
+                  alt={adminName || 'Admin'}
+                  className="w-8 h-8 rounded-xl object-cover ring-1 ring-amber-400/40 shadow-xs shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 flex items-center justify-center text-slate-950 font-black text-xs shadow-xs shrink-0 ring-1 ring-amber-400/30">
+                  {initials}
+                </div>
+              )}
 
               <div className="text-left leading-tight hidden sm:block max-w-[120px] md:max-w-[150px]">
                 <span className="font-bold text-xs text-slate-900 dark:text-slate-100 block truncate">
@@ -156,9 +166,17 @@ export const AdminHeaderNav: React.FC<Props> = ({
                 {/* User Info Header */}
                 <div className="p-3 mb-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-slate-950 font-black text-sm shadow-xs shrink-0">
-                      {initials}
-                    </div>
+                    {photoURL ? (
+                      <img
+                        src={photoURL}
+                        alt={adminName || 'Admin'}
+                        className="w-10 h-10 rounded-xl object-cover ring-1 ring-amber-400/40 shadow-xs shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-slate-950 font-black text-sm shadow-xs shrink-0">
+                        {initials}
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 mb-0.5">
                         <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate block">

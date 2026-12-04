@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Plus,
   Edit2,
@@ -36,7 +36,13 @@ import {
   parseCSVQuestions,
   parseJSONQuestions,
   seedInitialQuestionsToFirestore,
+  bulkUploadQuestionsToFirestore,
 } from '../services/questionService';
+import {
+  REQUIRED_BULK_JSON_FIELDS,
+  SAMPLE_BULK_IMPORT_JSON,
+  validateAndParseBulkJsonQuestions,
+} from '../utils/bulkJsonImport';
 import { ADMIN_EMAIL, signInWithGoogle } from '../services/firebase';
 import { BlogPost } from '../services/blogService';
 import { CallbackLead } from '../services/leadService';
@@ -49,7 +55,7 @@ interface Props {
   onAddQuestion: (q: Question) => Promise<void> | void;
   onUpdateQuestion: (q: Question) => Promise<void> | void;
   onDeleteQuestion: (qId: string) => Promise<void> | void;
-  onBulkUploadQuestions?: (qs: Question[]) => Promise<void> | void;
+  onBulkUploadQuestions?: (qs: Question[]) => Promise<{ added: number; errors: number } | void> | void;
   onRefreshFirestore?: () => Promise<void> | void;
   pricingConfig: PricingConfig;
   onUpdatePricing: (pricing: PricingConfig) => void;
@@ -130,6 +136,32 @@ export const AdminPortal: React.FC<Props> = ({
   const [parseError, setParseError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Dedicated "Bulk Import JSON" Modal State
+  const [isBulkJsonModalOpen, setIsBulkJsonModalOpen] = useState(false);
+  const [bulkJsonInput, setBulkJsonInput] = useState('');
+  const [bulkJsonErrors, setBulkJsonErrors] = useState<string[]>([]);
+  const [isImportingJson, setIsImportingJson] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isBulkJsonModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isImportingJson) {
+        setIsBulkJsonModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isBulkJsonModalOpen, isImportingJson]);
+
   // Coupon Code Form State
   const [newCouponCode, setNewCouponCode] = useState('');
   const [newCouponType, setNewCouponType] = useState<'percentage' | 'flat'>('percentage');
@@ -190,8 +222,72 @@ export const AdminPortal: React.FC<Props> = ({
   });
 
   const showNotification = (text: string, type: 'success' | 'error' = 'success') => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setStatusMessage({ type, text });
-    setTimeout(() => setStatusMessage(null), 4000);
+    toastTimerRef.current = window.setTimeout(() => {
+      setStatusMessage(null);
+      toastTimerRef.current = null;
+    }, 5000);
+  };
+
+  const formatFirestoreWriteError = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message : String(err || 'Failed to write questions to Firestore.');
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.error === 'string') {
+        if (parsed.error.toLowerCase().includes('permission')) {
+          return `Firestore permission denied. Please sign in with Google as ${ADMIN_EMAIL} to batch-write to the questions collection.`;
+        }
+        return parsed.error;
+      }
+    } catch {
+      // Plain error string
+    }
+    if (raw.toLowerCase().includes('permission')) {
+      return `Firestore permission denied. Please sign in with Google as ${ADMIN_EMAIL} to batch-write to the questions collection.`;
+    }
+    return raw;
+  };
+
+  // Validate & Batch-Import JSON Array Directly to Firestore
+  const handleValidateAndImportJson = async () => {
+    const validation = validateAndParseBulkJsonQuestions(bulkJsonInput);
+    if (!validation.ok) {
+      setBulkJsonErrors(validation.errors);
+      return;
+    }
+
+    setBulkJsonErrors([]);
+    setIsImportingJson(true);
+    try {
+      let addedCount = validation.questions.length;
+      if (onBulkUploadQuestions) {
+        const res = await onBulkUploadQuestions(validation.questions);
+        if (res && typeof res === 'object' && typeof res.added === 'number') {
+          addedCount = res.added;
+        }
+      } else {
+        const res = await bulkUploadQuestionsToFirestore(validation.questions);
+        addedCount = res.added;
+        if (onRefreshFirestore) await onRefreshFirestore();
+      }
+
+      setBulkJsonInput('');
+      setBulkJsonErrors([]);
+      setIsBulkJsonModalOpen(false);
+      showNotification(
+        `Successfully added ${addedCount} ${addedCount === 1 ? 'question' : 'questions'} to Firestore!`,
+        'success'
+      );
+    } catch (err) {
+      const friendlyMsg = formatFirestoreWriteError(err);
+      setBulkJsonErrors([friendlyMsg]);
+      showNotification(friendlyMsg, 'error');
+    } finally {
+      setIsImportingJson(false);
+    }
   };
 
   const handleAdminGoogleSignIn = async () => {
@@ -683,10 +779,13 @@ export const AdminPortal: React.FC<Props> = ({
       {/* Toast Notification */}
       {statusMessage && (
         <div
-          className={`fixed top-20 right-6 z-50 px-4 py-3 rounded-2xl shadow-xl border flex items-center gap-3 text-xs font-semibold animate-in slide-in-from-top-4 ${
+          data-testid="admin-toast"
+          role="status"
+          aria-live="polite"
+          className={`fixed top-20 right-6 z-[60] max-w-md px-4 py-3 rounded-2xl shadow-xl border flex items-center gap-3 text-xs font-semibold animate-in slide-in-from-top-4 ${
             statusMessage.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/90 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
-              : 'bg-rose-50 dark:bg-rose-950/90 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-700'
+              ? 'bg-emerald-50 dark:bg-emerald-950/95 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
+              : 'bg-rose-50 dark:bg-rose-950/95 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-700'
           }`}
         >
           {statusMessage.type === 'success' ? (
@@ -694,7 +793,15 @@ export const AdminPortal: React.FC<Props> = ({
           ) : (
             <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
           )}
-          <span>{statusMessage.text}</span>
+          <span className="flex-1">{statusMessage.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusMessage(null)}
+            aria-label="Dismiss notification"
+            className="p-0.5 rounded-lg opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -785,18 +892,33 @@ export const AdminPortal: React.FC<Props> = ({
               </select>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={() => setActiveTab('bulkupload')}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-1.5 transition-colors border border-slate-200 dark:border-slate-700"
+                type="button"
+                data-testid="open-bulk-json-modal-btn"
+                onClick={() => {
+                  setBulkJsonErrors([]);
+                  setIsBulkJsonModalOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5 transition-colors border border-indigo-200 dark:border-indigo-700/70 cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Bulk Upload</span>
+                <FileCode className="w-3.5 h-3.5" />
+                <span>Bulk Import JSON</span>
               </button>
 
               <button
+                type="button"
+                onClick={() => setActiveTab('bulkupload')}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-1.5 transition-colors border border-slate-200 dark:border-slate-700 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>CSV / File Upload</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleOpenCreate}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center gap-1.5 transition-all shadow-xs"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Single Question</span>
@@ -1845,6 +1967,185 @@ export const AdminPortal: React.FC<Props> = ({
               >
                 {isBusy ? 'Deleting...' : 'Delete'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* =========================================================================
+          MODAL: BULK IMPORT JSON (PASTE JSON ARRAY -> VALIDATE -> BATCH WRITE)
+         ========================================================================= */}
+      {isBulkJsonModalOpen && (
+        <div
+          data-testid="bulk-json-import-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bulk-json-modal-title"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isImportingJson) {
+              setIsBulkJsonModalOpen(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-3xl rounded-3xl border shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col"
+            style={{
+              backgroundColor: isDark ? '#0b1120' : '#ffffff',
+              borderColor: isDark ? '#1e293b' : '#e2e8f0',
+            }}
+          >
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <FileCode className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="bulk-json-modal-title"
+                    className="font-black text-base text-slate-900 dark:text-slate-100 tracking-tight"
+                  >
+                    Bulk Import JSON
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Paste a JSON array of questions to validate schema and batch-write directly into Firestore.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isImportingJson}
+                onClick={() => setIsBulkJsonModalOpen(false)}
+                aria-label="Close Bulk Import JSON modal"
+                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
+              {/* Required Schema Reference & Quick Actions */}
+              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Required JSON Fields per Question
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REQUIRED_BULK_JSON_FIELDS.map((field) => (
+                      <code
+                        key={field}
+                        className="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-300"
+                      >
+                        {field}
+                      </code>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="load-sample-json-btn"
+                    onClick={() => {
+                      setBulkJsonInput(SAMPLE_BULK_IMPORT_JSON);
+                      setBulkJsonErrors([]);
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                  >
+                    Load Sample JSON
+                  </button>
+                  {bulkJsonInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBulkJsonInput('');
+                        setBulkJsonErrors([]);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Large JSON Array Textarea */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="bulk-json-textarea"
+                  className="text-xs font-bold text-slate-700 dark:text-slate-300 block"
+                >
+                  JSON Array of Questions
+                </label>
+                <textarea
+                  id="bulk-json-textarea"
+                  data-testid="bulk-json-textarea"
+                  rows={12}
+                  spellCheck={false}
+                  value={bulkJsonInput}
+                  onChange={(e) => {
+                    setBulkJsonInput(e.target.value);
+                    if (bulkJsonErrors.length > 0) setBulkJsonErrors([]);
+                  }}
+                  placeholder={`[\n  {\n    "question": "What is the direct materials quantity variance?",\n    "optionA": "$4,000 Favorable",\n    "optionB": "$4,000 Unfavorable",\n    "optionC": "$2,000 Unfavorable",\n    "optionD": "$2,000 Favorable",\n    "correctOption": "B",\n    "domain": "Cost Management",\n    "explanation": "DMQV = (AQ - SQ) * SP = (20,000 - 19,000) * $4.00 = $4,000 U."\n  }\n]`}
+                  className="w-full min-h-[260px] p-4 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-xs leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-hidden focus:ring-2 focus:ring-amber-400 resize-y"
+                />
+              </div>
+
+              {/* Validation / Write Error Display */}
+              {bulkJsonErrors.length > 0 && (
+                <div
+                  data-testid="bulk-json-errors"
+                  role="alert"
+                  className="p-4 rounded-2xl border bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800/80 space-y-1.5 text-xs text-rose-800 dark:text-rose-200"
+                >
+                  <div className="flex items-center gap-2 font-bold">
+                    <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                    <span>Validation Failed ({bulkJsonErrors.length} {bulkJsonErrors.length === 1 ? 'issue' : 'issues'})</span>
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1 font-mono text-[11px] max-h-36 overflow-y-auto">
+                    {bulkJsonErrors.map((errMsg, idx) => (
+                      <li key={idx}>{errMsg}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Writes directly to Firestore <code className="font-mono text-amber-600 dark:text-amber-400">questions</code> collection via atomic batch commit.
+              </p>
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isImportingJson}
+                  onClick={() => setIsBulkJsonModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  data-testid="validate-and-import-btn"
+                  disabled={isImportingJson}
+                  onClick={handleValidateAndImportJson}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isImportingJson ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Importing to Firestore...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4" />
+                      <span>Validate & Import Questions</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

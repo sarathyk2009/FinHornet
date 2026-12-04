@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   X,
   User,
@@ -11,11 +11,12 @@ import {
   Phone,
   Sparkles,
   BookOpen,
-  Sun,
-  Moon,
-  Monitor,
+  Camera,
+  Upload,
+  Trash2,
+  Image as ImageIcon,
 } from 'lucide-react';
-import { UserAccount, ThemePreference } from '../types';
+import { UserAccount } from '../types';
 
 interface Props {
   isOpen: boolean;
@@ -23,8 +24,6 @@ interface Props {
   user: UserAccount;
   onSave: (updated: Partial<UserAccount>) => void;
   isDark?: boolean;
-  themePreference?: ThemePreference;
-  onThemePreferenceChange?: (pref: ThemePreference) => void;
 }
 
 export const EditProfileModal: React.FC<Props> = ({
@@ -33,15 +32,9 @@ export const EditProfileModal: React.FC<Props> = ({
   user,
   onSave,
   isDark,
-  themePreference,
-  onThemePreferenceChange,
 }) => {
-  const [selectedTheme, setSelectedTheme] = useState<ThemePreference>(
-    themePreference ||
-      user.themePreference ||
-      ((localStorage.getItem('finnerd_theme_preference') as ThemePreference) || 'system')
-  );
   const [name, setName] = useState(user.name);
+  const [photoURL, setPhotoURL] = useState<string>(user.photoURL || '');
   const [avatarInitials, setAvatarInitials] = useState(
     user.avatarInitials ||
       (user.name
@@ -67,17 +60,48 @@ export const EditProfileModal: React.FC<Props> = ({
     user.dailyGoalQuestions || 20
   );
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
+
+  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select a valid image file (PNG, JPG, or WEBP).');
+      return;
+    }
+
+    if (file.size > 3 * 1024 * 1024) {
+      alert('Image file size must be under 3MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const result = event.target?.result as string;
+      if (result) {
+        setPhotoURL(result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoURL('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanInitials = avatarInitials.trim().slice(0, 3).toUpperCase() || 'SK';
-    localStorage.setItem('finnerd_theme_preference', selectedTheme);
-    onThemePreferenceChange?.(selectedTheme);
     onSave({
       name: name.trim(),
       avatarInitials: cleanInitials,
+      photoURL: photoURL || undefined,
       candidateId: candidateId.trim(),
       email: email.trim(),
       phone: phone.trim(),
@@ -86,7 +110,6 @@ export const EditProfileModal: React.FC<Props> = ({
       targetExamDate: targetExamWindow.trim(),
       preparationTrack: preparationTrack.trim(),
       dailyGoalQuestions,
-      themePreference: selectedTheme,
     });
     setSavedSuccess(true);
     setTimeout(() => {
@@ -99,7 +122,7 @@ export const EditProfileModal: React.FC<Props> = ({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
       role="dialog"
-      aria-label="Edit Profile & Study Settings"
+      aria-label="Edit Profile"
     >
       <div
         className="w-full max-w-lg rounded-3xl shadow-2xl border flex flex-col overflow-hidden max-h-[92vh] box-border"
@@ -123,10 +146,10 @@ export const EditProfileModal: React.FC<Props> = ({
             </div>
             <div>
               <h3 className="font-bold text-sm sm:text-base leading-tight">
-                Edit Profile & Study Settings
+                Edit Candidate Profile
               </h3>
               <p className="text-[10px] sm:text-xs text-slate-400">
-                Update display name, avatar, exam window & focus
+                Update photo, display name, exam window & focus
               </p>
             </div>
           </div>
@@ -148,24 +171,85 @@ export const EditProfileModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Avatar Preview & Name Row */}
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-amber-600 text-slate-950 font-black text-base flex items-center justify-center shadow-md ring-2 ring-amber-400/40 shrink-0">
-              {avatarInitials.slice(0, 2).toUpperCase() || 'SK'}
+          {/* Profile Photo Upload & Live Avatar Preview */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-xs text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <Camera className="w-3.5 h-3.5 text-amber-500" />
+                <span>Profile Photo & Avatar</span>
+              </span>
+              {photoURL && (
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  className="text-[11px] font-semibold text-rose-500 hover:text-rose-600 flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Remove Photo</span>
+                </button>
+              )}
             </div>
-            <div className="flex-1 min-w-0">
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Avatar / Initials Badge
-              </label>
+
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              <div className="relative group shrink-0">
+                {photoURL ? (
+                  <img
+                    src={photoURL}
+                    alt={name || 'Candidate'}
+                    className="w-16 h-16 rounded-2xl object-cover ring-2 ring-amber-400/80 shadow-md"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-amber-600 text-slate-950 font-black text-xl flex items-center justify-center shadow-md ring-2 ring-amber-400/40">
+                    {avatarInitials.slice(0, 2).toUpperCase() || 'SK'}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="absolute -bottom-1.5 -right-1.5 p-1.5 bg-slate-900 dark:bg-slate-800 text-amber-400 rounded-xl shadow-md border border-slate-700 hover:bg-slate-800 cursor-pointer"
+                  title="Upload profile photo"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex-1 w-full text-center sm:text-left space-y-1.5">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-1.5 rounded-xl font-bold text-xs bg-amber-400 hover:bg-amber-500 text-slate-950 transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Profile Photo</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageFileChange}
+                    className="hidden"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  PNG, JPG or WEBP (Max 3MB). Replaces the text initials in top navigation and profile menus.
+                </p>
+              </div>
+            </div>
+
+            {/* Initials fallback */}
+            <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+              <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                Fallback Initials (if photo is absent):
+              </span>
               <input
                 type="text"
                 maxLength={3}
                 value={avatarInitials}
                 onChange={(e) => setAvatarInitials(e.target.value.toUpperCase())}
-                placeholder="e.g. SK"
-                className="w-24 px-3 py-1.5 text-xs font-mono font-bold uppercase rounded-xl border outline-none focus:ring-2 focus:ring-amber-500 bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-center"
+                placeholder="SK"
+                className="w-16 px-2.5 py-1 text-xs font-mono font-bold uppercase rounded-lg border outline-none focus:ring-2 focus:ring-amber-500 bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-center"
               />
-              <span className="text-[10px] text-slate-400 ml-2">Appears in upper-right header</span>
             </div>
           </div>
 
@@ -301,73 +385,6 @@ export const EditProfileModal: React.FC<Props> = ({
               onChange={(e) => setDailyGoalQuestions(Number(e.target.value))}
               className="w-full accent-amber-500 cursor-pointer"
             />
-          </div>
-
-          {/* Theme Appearance (System Auto / Light / Dark) */}
-          <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 text-xs flex items-center gap-1.5">
-                <Sun className="w-3.5 h-3.5 text-amber-500" />
-                <span>Theme Appearance</span>
-              </label>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                {selectedTheme === 'system'
-                  ? 'Auto (follows device OS)'
-                  : selectedTheme === 'dark'
-                  ? 'Dark Mode'
-                  : 'Light Mode'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedTheme('system');
-                  onThemePreferenceChange?.('system');
-                }}
-                className={`py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  selectedTheme === 'system'
-                    ? 'bg-amber-400 text-slate-950 shadow-xs ring-1 ring-amber-500/50'
-                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5" />
-                <span>System</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedTheme('light');
-                  onThemePreferenceChange?.('light');
-                }}
-                className={`py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  selectedTheme === 'light'
-                    ? 'bg-amber-400 text-slate-950 shadow-xs ring-1 ring-amber-500/50'
-                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Sun className="w-3.5 h-3.5" />
-                <span>Light</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedTheme('dark');
-                  onThemePreferenceChange?.('dark');
-                }}
-                className={`py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  selectedTheme === 'dark'
-                    ? 'bg-amber-400 text-slate-950 shadow-xs ring-1 ring-amber-500/50'
-                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Moon className="w-3.5 h-3.5" />
-                <span>Dark</span>
-              </button>
-            </div>
           </div>
 
           {/* Action Buttons */}

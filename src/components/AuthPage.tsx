@@ -3,10 +3,12 @@ import { Sparkles, Shield, ArrowLeft, Mail, Lock, User, CheckCircle2, Award, Boo
 import { FinHornetLogo } from './FinHornetLogo';
 import { PricingConfig, UserDiscount, UserRole } from '../types';
 import { signInWithGoogle, ADMIN_EMAIL } from '../services/firebase';
+import { PendingCheckoutPlan } from '../utils/checkoutFlow';
 
 interface Props {
   isDark: boolean;
   offerClaimed?: boolean;
+  pendingCheckoutPlan?: PendingCheckoutPlan;
   pricingConfig: PricingConfig;
   customDiscount?: UserDiscount | null;
   onLoginSuccess: (userData: {
@@ -21,6 +23,7 @@ interface Props {
 export const AuthPage: React.FC<Props> = ({
   isDark,
   offerClaimed = false,
+  pendingCheckoutPlan = null,
   pricingConfig,
   customDiscount,
   onLoginSuccess,
@@ -32,6 +35,7 @@ export const AuthPage: React.FC<Props> = ({
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const regularPrice = pricingConfig.monthlyRegularPrice;
@@ -98,7 +102,7 @@ export const AuthPage: React.FC<Props> = ({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Continue as Guest (5 Free Questions)</span>
+            <span>Continue as Guest (10 Free Questions)</span>
           </button>
         </div>
 
@@ -117,8 +121,32 @@ export const AuthPage: React.FC<Props> = ({
           </p>
         </div>
 
-        {/* Offer Unlocked Banner if redirected from 5 free questions */}
-        {offerClaimed && (
+        {/* Pending ₹349 Monthly Pass Activation Banner */}
+        {pendingCheckoutPlan === 'monthly_349' && (
+          <div
+            data-testid="pending-checkout-auth-banner"
+            className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/10 border border-amber-500/40 text-amber-900 dark:text-amber-100 shadow-sm"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 font-bold shadow-xs">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-xs uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                    ₹349 Monthly Pass Selected
+                  </span>
+                </div>
+                <p className="text-xs sm:text-[13px] font-semibold text-slate-800 dark:text-slate-100 leading-relaxed">
+                  Sign in or create a free candidate account to activate your ₹349 Monthly Pass.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Offer Unlocked Banner if redirected from free questions */}
+        {offerClaimed && pendingCheckoutPlan !== 'monthly_349' && (
           <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 shadow-sm animate-in fade-in">
             <div className="flex items-start gap-3">
               <div className="w-8 h-8 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 font-bold shadow-xs">
@@ -134,7 +162,7 @@ export const AuthPage: React.FC<Props> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                  Congratulations on completing 5 free practice questions! Sign in or register below to lock in{' '}
+                  Congratulations on completing 10 free practice questions! Sign in or register below to lock in{' '}
                   <strong className="text-emerald-600 dark:text-emerald-400 font-black">
                     {currency} {offerPrice}/month
                   </strong>{' '}
@@ -199,6 +227,11 @@ export const AuthPage: React.FC<Props> = ({
             {errorMessage && (
               <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-xs font-semibold">
                 {errorMessage}
+              </div>
+            )}
+            {infoMessage && (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                {infoMessage}
               </div>
             )}
 
@@ -272,8 +305,10 @@ export const AuthPage: React.FC<Props> = ({
               </label>
               <button
                 type="button"
-                onClick={() => alert('Password reset link sent to registered email.')}
-                className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                onClick={() =>
+                  setInfoMessage('Password reset instructions have been sent to your registered email.')
+                }
+                className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
               >
                 Forgot password?
               </button>
@@ -281,7 +316,7 @@ export const AuthPage: React.FC<Props> = ({
 
             <button
               type="submit"
-              className="w-full py-3 rounded-2xl font-bold text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors"
+              className="w-full py-3 rounded-2xl font-bold text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-colors cursor-pointer"
             >
               {authMode === 'signin' ? 'Sign In' : 'Create FinHornet Account'}
             </button>
@@ -293,8 +328,9 @@ export const AuthPage: React.FC<Props> = ({
               <p>
                 Don't have an account?{' '}
                 <button
+                  type="button"
                   onClick={() => setAuthMode('signup')}
-                  className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                  className="text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
                 >
                   Create free account
                 </button>
@@ -303,8 +339,9 @@ export const AuthPage: React.FC<Props> = ({
               <p>
                 Already have an account?{' '}
                 <button
+                  type="button"
                   onClick={() => setAuthMode('signin')}
-                  className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                  className="text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
                 >
                   Sign In
                 </button>
@@ -316,10 +353,11 @@ export const AuthPage: React.FC<Props> = ({
         {/* Free guest trial note */}
         <div className="text-center">
           <button
+            type="button"
             onClick={onContinueAsGuest}
-            className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 underline font-medium"
+            className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 underline font-medium cursor-pointer"
           >
-            Take 5 free questions first without signing in →
+            Take 10 free questions first without signing in →
           </button>
         </div>
       </div>

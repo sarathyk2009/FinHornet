@@ -12,8 +12,61 @@ import {
 import { db, auth, isUserAdmin } from './firebase';
 import { Question } from '../types';
 import { CMA_QUESTIONS } from '../data/cmaQuestions';
+import { sanitizeFirestoreDocId } from '../utils/bulkJsonImport';
 
 export const QUESTIONS_COLLECTION = 'questions';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
 
 /**
  * Serializes a Question for Cloud Firestore storage.
@@ -164,14 +217,24 @@ export async function getQuestionsFromFirestore(): Promise<{
       };
     }
 
-    const fetchedQuestions: Question[] = [];
+    const fetchedMap = new Map<string, Question>();
     snapshot.forEach((d) => {
       const data = d.data();
-      fetchedQuestions.push(deserializeQuestionFromFirestore(d.id, data));
+      fetchedMap.set(d.id, deserializeQuestionFromFirestore(d.id, data));
+    });
+
+    // Preserve built-in CMA_QUESTIONS (updated if edited in Firestore) plus any extra custom Firestore questions
+    const mergedQuestions: Question[] = CMA_QUESTIONS.map(
+      (baseQ) => fetchedMap.get(baseQ.id) || baseQ
+    );
+    fetchedMap.forEach((q, id) => {
+      if (!CMA_QUESTIONS.some((baseQ) => baseQ.id === id)) {
+        mergedQuestions.push(q);
+      }
     });
 
     return {
-      questions: fetchedQuestions,
+      questions: mergedQuestions,
       fromFirestore: true,
       seeded: false,
     };
@@ -255,43 +318,58 @@ export async function deleteQuestionFromFirestore(questionId: string): Promise<v
 }
 
 /**
- * Bulk upload an array of questions to Firestore
+ * Bulk upload an array of questions to Firestore via writeBatch
  */
 export async function bulkUploadQuestionsToFirestore(
   questions: Array<Omit<Question, 'id'> & { id?: string }>
 ): Promise<{ added: number; errors: number }> {
   let added = 0;
   let errors = 0;
+  const nowIso = new Date().toISOString();
+  const batchSeed = Date.now().toString(36);
 
-  // Process in batches of 250 (Firestore limit is 500)
-  const batchSize = 250;
+  // Process in chunks of 450 (strictly under Firestore's 500-operation writeBatch limit)
+  const batchSize = 450;
   for (let i = 0; i < questions.length; i += batchSize) {
     const chunk = questions.slice(i, i + batchSize);
     const batch = writeBatch(db);
+    let chunkCount = 0;
 
-    for (const q of chunk) {
+    for (let j = 0; j < chunk.length; j++) {
+      const q = chunk[j];
       try {
-        const id =
-          q.id && q.id.trim() !== ''
-            ? q.id.trim()
-            : `cma-${q.part || 'p1'}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+        const id = sanitizeFirestoreDocId(
+          q.id,
+          `cma-${q.part || 'part1'}`,
+          i + j,
+          batchSeed
+        );
 
         const docRef = doc(db, QUESTIONS_COLLECTION, id);
         const dataToSave = serializeQuestionForFirestore({
           ...q,
           id,
-          uploadedAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: nowIso,
+          uploadedAt: nowIso,
+          updatedAt: nowIso,
+          createdBy: auth.currentUser?.email || 'admin',
         });
         batch.set(docRef, dataToSave, { merge: true });
-        added++;
+        chunkCount++;
       } catch (err) {
         console.error('Error preparing question for batch:', err);
         errors++;
       }
     }
 
-    await batch.commit();
+    if (chunkCount > 0) {
+      try {
+        await batch.commit();
+        added += chunkCount;
+      } catch (commitErr) {
+        handleFirestoreError(commitErr, OperationType.WRITE, QUESTIONS_COLLECTION);
+      }
+    }
   }
 
   return { added, errors };

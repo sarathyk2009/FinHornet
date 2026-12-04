@@ -16,9 +16,43 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+
+function resolveServerPort(): number {
+  const portArgIdx = process.argv.findIndex((arg) => arg === '--port' || arg.startsWith('--port='));
+  if (portArgIdx !== -1) {
+    const arg = process.argv[portArgIdx];
+    const raw = arg.includes('=') ? arg.split('=')[1] : process.argv[portArgIdx + 1];
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  if (Number.isFinite(envPort) && envPort > 0 && envPort !== nginxPort) {
+    return envPort;
+  }
+
+  return Number(process.env.DEFAULT_APP_PORT) || 3000;
+}
+
+function resolveServerHost(): string {
+  const hostArgIdx = process.argv.findIndex((arg) => arg === '--host' || arg.startsWith('--host='));
+  if (hostArgIdx !== -1) {
+    const arg = process.argv[hostArgIdx];
+    const raw = arg.includes('=') ? arg.split('=')[1] : process.argv[hostArgIdx + 1];
+    if (raw && raw.trim()) return raw.trim();
+  }
+  return '0.0.0.0';
+}
+
+const PORT = resolveServerPort();
+const HOST = resolveServerHost();
 
 app.use(express.json());
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.status(200).json({ status: 'ok', port: PORT });
+});
 
 // Initialize Razorpay SDK using environment variables
 const razorpay = new Razorpay({
@@ -48,20 +82,22 @@ try {
 const orderUserMap = new Map<string, string>();
 
 const PLAN_PRICES_INR: Record<string, number> = {
-  monthly: 350,
-  monthly_sprint: 350,
-  'monthly-sprint': 350,
-  'monthly-pass': 350,
-  'monthly_pass': 350,
+  monthly: 399,
+  monthly_349: 349,
+  'monthly-349': 349,
+  monthly_sprint: 399,
+  'monthly-sprint': 399,
+  'monthly-pass': 399,
+  'monthly_pass': 399,
   six_month: 1499,
   'six-month': 1499,
   'six_months': 1499,
   annual: 2499,
-  default: 350,
+  default: 399,
 };
 
 function calculatePlanPriceRupees(planId?: string): number {
-  if (!planId) return 350;
+  if (!planId) return 399;
   const key = planId.toLowerCase().trim();
   if (PLAN_PRICES_INR[key]) {
     return PLAN_PRICES_INR[key];
@@ -72,18 +108,24 @@ function calculatePlanPriceRupees(planId?: string): number {
   if (key.includes('annual') || key.includes('year')) {
     return 2499;
   }
-  return 350;
+  return 399;
 }
 
-// Initialize Gemini SDK with User-Agent header as required by guidelines
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+// Lazy-initialize Gemini SDK to avoid startup crashes or warnings if GEMINI_API_KEY is unset during boot
+let geminiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI {
+  if (!geminiClient) {
+    geminiClient = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return geminiClient;
+}
 
 interface ChatMessage {
   role: 'user' | 'model' | 'assistant';
@@ -248,7 +290,7 @@ app.post('/api/gemini/chat', async (req: Request, res: Response) => {
     const systemInstruction =
       'You are an expert financial and accounting exam tutor. Always base your calculations and explanations strictly on the provided question data and official solution. Show step-by-step math clearly and never guess.';
 
-    const geminiPromise = ai.models.generateContent({
+    const geminiPromise = getGeminiClient().models.generateContent({
       model: modelToUse,
       contents,
       config: {
@@ -395,11 +437,11 @@ app.post('/api/payment/create-order', async (req: Request, res: Response) => {
   try {
     const { planId, userId, amount } = req.body;
 
-    // Receive the selected plan and effective discounted price (e.g., amount = 350) from the client
+    // Receive the selected plan and effective discounted price (e.g., amount = 399) from the client
     // Ensure the server creates the Razorpay order using this exact discounted price:
-    // const finalAmount = Math.round(Number(req.body.amount || 350) * 100); // 35000 paise = Rs. 350
-    const resolvedPrice = Number(amount || (planId ? calculatePlanPriceRupees(planId) : 350) || 350);
-    const finalAmount = Math.round(Number(req.body.amount || resolvedPrice || 350) * 100);
+    // const finalAmount = Math.round(Number(req.body.amount || 399) * 100); // 39900 paise = Rs. 399
+    const resolvedPrice = Number(amount || (planId ? calculatePlanPriceRupees(planId) : 399) || 399);
+    const finalAmount = Math.round(Number(req.body.amount || resolvedPrice || 399) * 100);
     const receipt = `rec_${Date.now()}`;
 
     try {
@@ -525,12 +567,37 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    let viteMiddlewares: express.RequestHandler | null = null;
+    let viteInitError: Error | null = null;
+
+    const viteReadyPromise = (async () => {
+      const { createServer: createViteServer } = await import('vite');
+      const disableHmr = process.env.DISABLE_HMR === 'true';
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          ...(disableHmr ? { hmr: false, ws: false } : {}),
+        },
+        appType: 'spa',
+      });
+      viteMiddlewares = vite.middlewares;
+    })().catch((err) => {
+      viteInitError = err instanceof Error ? err : new Error(String(err));
+      console.error('Vite dev middleware initialization failed:', viteInitError);
     });
-    app.use(vite.middlewares);
+
+    app.use(async (req, res, next) => {
+      if (!viteMiddlewares) {
+        await viteReadyPromise;
+      }
+      if (viteInitError) {
+        return res.status(500).send(`Vite initialization error: ${viteInitError.message}`);
+      }
+      if (viteMiddlewares) {
+        return viteMiddlewares(req, res, next);
+      }
+      return next();
+    });
   } else {
     app.use(express.static(path.resolve(__dirname, 'dist')));
     app.get('*', (_req: Request, res: Response) => {
@@ -538,9 +605,27 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🐝 FinHornet server running on http://0.0.0.0:${PORT}`);
-  });
+  const maxListenRetries = 5;
+  const listenWithRetry = (attempt: number) => {
+    const server = app.listen(PORT, HOST, () => {
+      console.log(`🐝 FinHornet server running on http://${HOST}:${PORT}`);
+    });
+
+    server.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EADDRINUSE' && attempt < maxListenRetries) {
+        console.warn(`Port ${PORT} in use, retrying (${attempt + 1}/${maxListenRetries})...`);
+        setTimeout(() => listenWithRetry(attempt + 1), 500);
+        return;
+      }
+      console.error('FinHornet server error:', err);
+      process.exit(1);
+    });
+  };
+
+  listenWithRetry(0);
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start FinHornet server:', err);
+  process.exit(1);
+});

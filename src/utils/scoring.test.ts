@@ -229,12 +229,12 @@ test('calculateEffectivePricing applies custom discount when present', async () 
   assert.equal(withoutCustom.isCustom, false);
 });
 
-test('shouldUnlock50PercentOffer triggers precisely on the 5th completed free question', async () => {
+test('shouldUnlock50PercentOffer triggers precisely on the 10th completed free question', async () => {
   const { shouldUnlock50PercentOffer } = await import('./scoring');
   assert.equal(shouldUnlock50PercentOffer(1), false);
-  assert.equal(shouldUnlock50PercentOffer(4), false);
-  assert.equal(shouldUnlock50PercentOffer(5), true);
-  assert.equal(shouldUnlock50PercentOffer(6), false);
+  assert.equal(shouldUnlock50PercentOffer(9), false);
+  assert.equal(shouldUnlock50PercentOffer(10), true);
+  assert.equal(shouldUnlock50PercentOffer(11), false);
 });
 
 test('serializeQuestionForFirestore converts nested arrays in tableData.rows to objects without nested arrays', async () => {

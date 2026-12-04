@@ -19,6 +19,13 @@ import {
   calculateCMAExamScore,
   calculateDomainStats,
 } from './utils/scoring';
+import {
+  PendingCheckoutPlan,
+  readPendingCheckoutPlan,
+  writePendingCheckoutPlan,
+  resolveCheckoutAction,
+  resolvePostLoginCheckout,
+} from './utils/checkoutFlow';
 import { PrometricExamUI } from './components/PrometricExamUI';
 import { PerformanceDashboard } from './components/PerformanceDashboard';
 import { HeaderNav } from './components/HeaderNav';
@@ -32,6 +39,7 @@ import { FormulaExhibitModal } from './components/FormulaExhibitModal';
 import { PremiumPaywallModal } from './components/PremiumPaywallModal';
 import { ExamResultsView } from './components/ExamResultsView';
 import { EditProfileModal } from './components/EditProfileModal';
+import { SettingsModal } from './components/SettingsModal';
 import { AdminPortal } from './components/AdminPortal';
 import { CaseStudyViewer } from './components/CaseStudyViewer';
 import { OfferUnlockedModal } from './components/OfferUnlockedModal';
@@ -148,11 +156,11 @@ const INITIAL_ATTEMPTS: ExamAttemptSummary[] = [
 ];
 
 const DEFAULT_PRICING: PricingConfig = {
-  monthlyRegularPrice: 999,
-  monthlyOfferPrice: 350,
+  monthlyRegularPrice: 799,
+  monthlyOfferPrice: 399,
   sixMonthRegularPrice: 2999,
   sixMonthOfferPrice: 1499,
-  discountPercent: 65,
+  discountPercent: 50,
   currencySymbol: 'Rs.',
 };
 
@@ -167,19 +175,19 @@ const resolveIsDark = (pref: ThemePreference): boolean => {
 };
 
 export default function App() {
-  // Theme preference ('system' | 'light' | 'dark'), defaults to 'system'
+  // Theme preference ('system' | 'light' | 'dark'), defaults to 'dark' for Obsidian glassmorphic UI
   const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
     const saved = localStorage.getItem('finnerd_theme_preference');
     if (saved === 'light' || saved === 'dark' || saved === 'system') {
       return saved as ThemePreference;
     }
-    return 'system';
+    return 'dark';
   });
 
   // Dynamic active dark mode state
   const [isDark, setIsDark] = useState<boolean>(() => {
     const savedPref =
-      (localStorage.getItem('finnerd_theme_preference') as ThemePreference) || 'system';
+      (localStorage.getItem('finnerd_theme_preference') as ThemePreference) || 'dark';
     return resolveIsDark(savedPref);
   });
 
@@ -210,7 +218,16 @@ export default function App() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const savedMap = new Map<string, Question>(parsed.map((q: Question) => [q.id, q]));
+          const merged = CMA_QUESTIONS.map((baseQ) => savedMap.get(baseQ.id) || baseQ);
+          parsed.forEach((q: Question) => {
+            if (!CMA_QUESTIONS.some((baseQ) => baseQ.id === q.id)) {
+              merged.push(q);
+            }
+          });
+          return merged;
+        }
       } catch (e) {
         // fallback
       }
@@ -307,7 +324,7 @@ export default function App() {
       preparationTrack: 'US CMA Part 1',
       isPremium: false,
       freeQuestionsUsed: 0,
-      maxFreeQuestions: 5,
+      maxFreeQuestions: 10,
       selectedPart: 'part1',
       streakDays: 0,
       totalXp: 0,
@@ -335,9 +352,14 @@ export default function App() {
   // Active exam session state
   const [activeSession, setActiveSession] = useState<ExamSession | null>(null);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+  const [promoMonthlyPrice, setPromoMonthlyPrice] = useState<number | null>(null);
+  const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<PendingCheckoutPlan>(() =>
+    readPendingCheckoutPlan()
+  );
   const [isOfferUnlockedModalOpen, setIsOfferUnlockedModalOpen] = useState(false);
   const [offerClaimed, setOfferClaimed] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isFormulasModalOpen, setIsFormulasModalOpen] = useState(false);
   const [reviewingAttempt, setReviewingAttempt] = useState<ExamAttemptSummary | null>(null);
 
@@ -410,15 +432,29 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
       if (firebaseUser && firebaseUser.email) {
         const isAdmin = isUserAdmin(firebaseUser.email);
+        const assignedRole: UserRole = isAdmin ? 'admin' : 'user';
         setUser((prev) => ({
           ...prev,
           email: firebaseUser.email || prev.email,
           name: firebaseUser.displayName || prev.name,
-          role: isAdmin ? 'admin' : 'user',
+          role: assignedRole,
           isPremium: isAdmin || prev.isPremium,
           isAuthenticated: true,
           isGuest: false,
         }));
+
+        const savedPending = readPendingCheckoutPlan();
+        const postLogin = resolvePostLoginCheckout({
+          pendingPlan: savedPending,
+          assignedRole,
+        });
+        if (postLogin.shouldOpenCheckout) {
+          setPendingCheckoutPlan(null);
+          writePendingCheckoutPlan(null);
+          setCurrentTab('dashboard');
+          setPromoMonthlyPrice(postLogin.overrideMonthlyPrice);
+          setIsUpgradeModalOpen(true);
+        }
       }
     });
     return () => unsubscribe();
@@ -564,25 +600,47 @@ export default function App() {
     (d) => d.email.toLowerCase() === user.email.trim().toLowerCase()
   );
 
+  // Gate checkout behind authentication: guests redirect to Sign In with pendingCheckoutPlan saved
+  const requestCheckoutOrRedirect = (plan: PendingCheckoutPlan = 'monthly_349') => {
+    const decision = resolveCheckoutAction({
+      isAuthenticated: user.isAuthenticated,
+      isGuest: user.isGuest,
+      requestedPlan: plan,
+    });
+
+    setActiveSession(null);
+    setActiveViewingQuestion({ question: null });
+
+    if (decision.action === 'redirect_to_auth') {
+      setIsUpgradeModalOpen(false);
+      setPromoMonthlyPrice(null);
+      setPendingCheckoutPlan(decision.pendingPlan);
+      writePendingCheckoutPlan(decision.pendingPlan);
+      setCurrentTab('auth');
+      return;
+    }
+
+    setPromoMonthlyPrice(decision.overrideMonthlyPrice);
+    setIsUpgradeModalOpen(true);
+  };
+
   // Start new mock exam session
   const startExamSession = (
     part: CMAPart | 'both' = 'part1',
     mode: ExamMode = 'prometric-timed'
   ) => {
-    if (!user.isPremium && user.freeQuestionsUsed >= user.maxFreeQuestions) {
-      setIsUpgradeModalOpen(true);
+    const hasPass = Boolean(user.isPremium || user.hasActivePass);
+    if (!hasPass && user.freeQuestionsUsed >= user.maxFreeQuestions) {
+      requestCheckoutOrRedirect('monthly_349');
       return;
     }
 
-    let selectedQuestions: Question[] = [];
-    if (!user.isPremium) {
-      selectedQuestions = questions.slice(0, 5);
-    } else {
-      selectedQuestions = questions.filter((q) => q.part === part || part === 'both');
-    }
+    let selectedQuestions: Question[] = questions.filter(
+      (q) => q.part === part || part === 'both'
+    );
 
     if (selectedQuestions.length === 0) {
-      selectedQuestions = questions.slice(0, 5);
+      selectedQuestions = questions;
     }
 
     const questionIds = selectedQuestions.map((q) => q.id);
@@ -626,23 +684,19 @@ export default function App() {
       };
     });
 
-    if (!hadAnswer && !user.isPremium) {
+    if (!hadAnswer && !user.isPremium && !user.hasActivePass) {
       const nextAnswered = answeredFreeIds.includes(questionId)
         ? answeredFreeIds
         : [...answeredFreeIds, questionId];
       setAnsweredFreeIds(nextAnswered);
 
-      const nextCount = Math.min(5, nextAnswered.length);
+      const nextCount = Math.min(10, nextAnswered.length);
 
       setUser((prev) => ({
         ...prev,
         freeQuestionsUsed: nextCount,
         totalXp: prev.totalXp + 25,
       }));
-
-      if (nextCount === 5) {
-        setIsOfferUnlockedModalOpen(true);
-      }
     }
   };
 
@@ -656,7 +710,7 @@ export default function App() {
     if (!user.isPremium && !answeredFreeIds.includes(questionId)) {
       const nextAnswered = [...answeredFreeIds, questionId];
       setAnsweredFreeIds(nextAnswered);
-      const nextCount = Math.min(5, nextAnswered.length);
+      const nextCount = Math.min(10, nextAnswered.length);
 
       setUser((prev) => ({
         ...prev,
@@ -664,7 +718,7 @@ export default function App() {
         totalXp: prev.totalXp + 35,
       }));
 
-      if (nextCount === 5) {
+      if (nextCount === 10) {
         setIsOfferUnlockedModalOpen(true);
       }
     }
@@ -773,6 +827,11 @@ export default function App() {
   }) => {
     const isAdmin = isUserAdmin(userData.email);
     const assignedRole: UserRole = isAdmin ? 'admin' : (userData.role || 'user');
+    const activePendingPlan = pendingCheckoutPlan || readPendingCheckoutPlan();
+    const postLogin = resolvePostLoginCheckout({
+      pendingPlan: activePendingPlan,
+      assignedRole,
+    });
 
     setUser((prev) => ({
       ...prev,
@@ -781,17 +840,25 @@ export default function App() {
       role: assignedRole,
       isAuthenticated: true,
       isGuest: false,
-      isPremium: isAdmin || (userData.isPremium ?? prev.isPremium),
+      isPremium: isAdmin || (postLogin.shouldOpenCheckout ? prev.isPremium : (userData.isPremium ?? prev.isPremium)),
       claimedOffer: true,
     }));
 
-    // Strict role-based routing upon login
+    // Strict role-based routing upon login + automatic ₹349 checkout launch if redirected from pass/paywall
     if (assignedRole === 'admin') {
+      setPendingCheckoutPlan(null);
+      writePendingCheckoutPlan(null);
       setAdminTab('questions');
       window.location.hash = '#admin';
     } else {
       setCurrentTab('dashboard');
       window.location.hash = '';
+      if (postLogin.shouldOpenCheckout) {
+        setPendingCheckoutPlan(null);
+        writePendingCheckoutPlan(null);
+        setPromoMonthlyPrice(postLogin.overrideMonthlyPrice);
+        setIsUpgradeModalOpen(true);
+      }
     }
   };
 
@@ -814,7 +881,7 @@ export default function App() {
       preparationTrack: 'US CMA Part 1',
       isPremium: false,
       freeQuestionsUsed: 0,
-      maxFreeQuestions: 5,
+      maxFreeQuestions: 10,
       selectedPart: 'part1',
       streakDays: 0,
       totalXp: 0,
@@ -823,6 +890,10 @@ export default function App() {
       claimedOffer: false,
     };
     setUser(guestUser);
+    setPendingCheckoutPlan(null);
+    writePendingCheckoutPlan(null);
+    setPromoMonthlyPrice(null);
+    setIsUpgradeModalOpen(false);
     setPublicTab('home');
     setCurrentTab('dashboard');
     localStorage.removeItem('finnerd_user_state');
@@ -951,8 +1022,9 @@ export default function App() {
   };
 
   const handleBulkUploadQuestions = async (newQs: Question[]) => {
-    await bulkUploadQuestionsToFirestore(newQs);
+    const result = await bulkUploadQuestionsToFirestore(newQs);
     await loadQuestionsFromFirestore();
+    return result;
   };
 
   const handleUpdatePricing = (newPricing: PricingConfig) => {
@@ -1006,14 +1078,15 @@ export default function App() {
         onToggleDark={() => handleThemePreferenceChange(isDark ? 'light' : 'dark')}
         candidateName={user.name}
         candidateId={user.candidateId}
-        isPremium={user.isPremium}
+        isPremium={Boolean(user.isPremium || user.hasActivePass)}
         freeCount={user.freeQuestionsUsed}
         onAnswerQuestion={handleAnswerQuestion}
         onToggleFlag={handleToggleFlag}
         onToggleStrikethrough={handleToggleStrikethrough}
         onUpdateNotes={handleUpdateNotes}
         onEndExam={handleEndExam}
-        onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
+        onOpenUpgradeModal={() => requestCheckoutOrRedirect('monthly_349')}
+        onOpenPaywall349={() => requestCheckoutOrRedirect('monthly_349')}
         onExitToDashboard={() => {
           setActiveSession(null);
           setActiveViewingQuestion({ question: null });
@@ -1043,6 +1116,7 @@ export default function App() {
           adminEmail={user.email || ADMIN_EMAIL}
           adminName={user.name || 'Admin'}
           avatarInitials={user.avatarInitials}
+          photoURL={user.photoURL}
           pendingLeadsCount={leads.filter((l) => l.status === 'pending').length}
           isDark={isDark}
           onSignOut={handleSignOut}
@@ -1107,8 +1181,6 @@ export default function App() {
           user={user}
           onSave={handleSaveProfile}
           isDark={isDark}
-          themePreference={themePreference}
-          onThemePreferenceChange={handleThemePreferenceChange}
         />
       </div>
     );
@@ -1123,8 +1195,8 @@ export default function App() {
   if (!user.isAuthenticated) {
     return (
       <div
-        className={`min-h-screen transition-colors overflow-x-hidden w-full max-w-full box-border ${
-          isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+        className={`min-h-screen transition-colors overflow-x-hidden w-full max-w-full box-border relative isolate ${
+          isDark ? 'bg-[#090D16] text-slate-100' : 'bg-slate-50 text-slate-900'
         }`}
       >
         <PublicHeaderNav
@@ -1152,10 +1224,15 @@ export default function App() {
               <AuthPage
                 isDark={isDark}
                 offerClaimed={offerClaimed}
+                pendingCheckoutPlan={pendingCheckoutPlan}
                 pricingConfig={pricingConfig}
                 customDiscount={matchedUserDiscount}
                 onLoginSuccess={handleLoginSuccess}
-                onContinueAsGuest={() => setCurrentTab('dashboard')}
+                onContinueAsGuest={() => {
+                  setPendingCheckoutPlan(null);
+                  writePendingCheckoutPlan(null);
+                  setCurrentTab('dashboard');
+                }}
               />
             </div>
           ) : publicTab === 'blogs' ? (
@@ -1181,7 +1258,7 @@ export default function App() {
               pricingConfig={pricingConfig}
               customDiscount={matchedUserDiscount}
               onTryFreeQuestions={() => startExamSession('part1', 'prometric-timed')}
-              onEnrollNow={() => setCurrentTab('auth')}
+              onEnrollNow={() => requestCheckoutOrRedirect('monthly_349')}
               onGoToBlogs={() => setPublicTab('blogs')}
               onGoToAbout={() => setPublicTab('about')}
               onOpenTalkToUs={() => setIsTalkToUsModalOpen(true)}
@@ -1205,19 +1282,6 @@ export default function App() {
           customDiscount={matchedUserDiscount}
           isDark={isDark}
         />
-
-        {/* Premium Upgrade Modal */}
-        <PremiumPaywallModal
-          isOpen={isUpgradeModalOpen}
-          onClose={() => setIsUpgradeModalOpen(false)}
-          onUpgrade={handleUpgrade}
-          isDark={isDark}
-          freeCount={user.freeQuestionsUsed}
-          pricingConfig={pricingConfig}
-          userDiscounts={userDiscounts}
-          coupons={coupons}
-          initialEmail={user.email}
-        />
       </div>
     );
   }
@@ -1229,10 +1293,21 @@ export default function App() {
   // =========================================================================
   return (
     <div
-      className={`min-h-screen transition-colors overflow-x-hidden w-full max-w-full box-border ${
-        isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+      className={`min-h-screen transition-colors overflow-x-hidden w-full max-w-full box-border relative isolate ${
+        isDark ? 'bg-[#090D16] text-slate-100' : 'bg-slate-50 text-slate-900'
       }`}
     >
+      {/* Subtle Ambient Radial Gold / Emerald / Cyan Glow Layer for Obsidian Dashboard */}
+      {isDark && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+          style={{
+            backgroundImage:
+              'radial-gradient(ellipse 65% 50% at 80% -10%, rgba(245, 158, 11, 0.11), transparent 70%), radial-gradient(ellipse 55% 45% at 10% 38%, rgba(16, 185, 129, 0.08), transparent 70%), radial-gradient(ellipse 45% 40% at 85% 88%, rgba(6, 182, 212, 0.06), transparent 70%)',
+          }}
+        />
+      )}
       {/* Access Denied Banner if non-admin attempted to visit /admin */}
       {accessDeniedMessage && (
         <div className="bg-rose-600 text-white px-4 py-2.5 text-xs font-bold flex items-center justify-between shadow-md sticky top-0 z-50">
@@ -1281,8 +1356,12 @@ export default function App() {
             user={user}
             onRoleChange={handleRoleChange}
             isDark={isDark}
-            onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
+            onOpenUpgradeModal={() => {
+              setPromoMonthlyPrice(null);
+              setIsUpgradeModalOpen(true);
+            }}
             onOpenProfileModal={() => setIsProfileModalOpen(true)}
+            onOpenSettingsModal={() => setIsSettingsModalOpen(true)}
             onSignOut={handleSignOut}
             pricingConfig={pricingConfig}
             isAdminPreview={isUserAdmin(user.email) || user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()}
@@ -1338,7 +1417,10 @@ export default function App() {
                 onStartExam={startExamSession}
                 onStartCaseStudy={() => setCurrentTab('cases')}
                 onReviewAttempt={(att) => setReviewingAttempt(att)}
-                onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
+                onOpenUpgradeModal={() => {
+                  setPromoMonthlyPrice(null);
+                  setIsUpgradeModalOpen(true);
+                }}
                 onOpenProfileModal={() => setIsProfileModalOpen(true)}
                 onOpenAuth={() => setCurrentTab('auth')}
                 caseCount={caseStudies.length}
@@ -1365,10 +1447,13 @@ export default function App() {
         isDark={isDark}
       />
 
-      {/* Premium Upgrade Modal with coupon & user discount lookup and Razorpay */}
+      {/* Premium Upgrade Modal with coupon & user discount lookup and Razorpay (Authenticated Candidates Only) */}
       <PremiumPaywallModal
         isOpen={isUpgradeModalOpen}
-        onClose={() => setIsUpgradeModalOpen(false)}
+        onClose={() => {
+          setPromoMonthlyPrice(null);
+          setIsUpgradeModalOpen(false);
+        }}
         onUpgrade={handleUpgrade}
         isDark={isDark}
         freeCount={user.freeQuestionsUsed}
@@ -1376,9 +1461,11 @@ export default function App() {
         userDiscounts={userDiscounts}
         coupons={coupons}
         initialEmail={user.email}
+        initialName={user.name}
         userId={user.candidateId || user.email}
         hasActivePass={Boolean(user.hasActivePass || user.isPremium)}
         onRefreshPassStatus={refreshPassStatus}
+        overrideMonthlyPrice={promoMonthlyPrice}
       />
 
       {/* Edit Profile Modal */}
@@ -1388,8 +1475,19 @@ export default function App() {
         user={user}
         onSave={handleSaveProfile}
         isDark={isDark}
+      />
+
+      {/* Dedicated Settings Modal (Appearance & Academic Support) */}
+      <SettingsModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+        user={user}
+        isDark={isDark}
         themePreference={themePreference}
-        onThemePreferenceChange={handleThemePreferenceChange}
+        onThemePreferenceChange={(pref) => {
+          setThemePreference(pref);
+          setIsDark(resolveIsDark(pref));
+        }}
       />
 
       {/* FinHornet Gemini AI Chatbot in Lower Right Corner (Strictly for Students) */}

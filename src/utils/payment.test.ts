@@ -30,19 +30,22 @@ test('Razorpay HMAC-SHA256 signature calculation matches verification algorithm'
 
 test('Plan price to paise conversion logic', () => {
   const planPrices: Record<string, number> = {
-    monthly_sprint: 350,
-    monthly: 350,
+    monthly_349: 349,
+    monthly_sprint: 399,
+    monthly: 399,
     six_month: 1499,
     annual: 2499,
   };
 
-  assert.equal(Math.round(planPrices.monthly_sprint * 100), 35000);
-  assert.equal(Math.round(planPrices.monthly * 100), 35000);
+  assert.equal(Math.round(planPrices.monthly_349 * 100), 34900);
+  assert.equal(Math.round(planPrices.monthly_sprint * 100), 39900);
+  assert.equal(Math.round(planPrices.monthly * 100), 39900);
   assert.equal(Math.round(planPrices.six_month * 100), 149900);
   assert.equal(Math.round(planPrices.annual * 100), 249900);
 
-  // Dynamic price calculation check (e.g. amount = 350)
-  const clientAmount = 350;
-  const finalAmount = Math.round(Number(clientAmount || 350) * 100);
-  assert.equal(finalAmount, 35000);
+  // Dynamic price calculation check (e.g. amount = 349 and amount = 399)
+  assert.equal(Math.round(Number(349) * 100), 34900);
+  const clientAmount = 399;
+  const finalAmount = Math.round(Number(clientAmount || 399) * 100);
+  assert.equal(finalAmount, 39900);
 });

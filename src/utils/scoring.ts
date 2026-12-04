@@ -241,8 +241,8 @@ export function calculateEffectivePricing(
 }
 
 /**
- * Checks if completing a question crosses the 5 free questions milestone
+ * Checks if completing a question crosses the 10 free questions milestone
  */
 export function shouldUnlock50PercentOffer(currentCompleted: number): boolean {
-  return currentCompleted === 5;
+  return currentCompleted === 10;
 }

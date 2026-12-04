@@ -46,20 +46,22 @@ try {
 const orderUserMap = new Map();
 
 const PLAN_PRICES_INR = {
-  monthly: 350,
-  monthly_sprint: 350,
-  'monthly-sprint': 350,
-  'monthly-pass': 350,
-  'monthly_pass': 350,
+  monthly: 399,
+  monthly_349: 349,
+  'monthly-349': 349,
+  monthly_sprint: 399,
+  'monthly-sprint': 399,
+  'monthly-pass': 399,
+  'monthly_pass': 399,
   six_month: 1499,
   'six-month': 1499,
   'six_months': 1499,
   annual: 2499,
-  default: 350,
+  default: 399,
 };
 
 function calculatePlanPriceRupees(planId) {
-  if (!planId) return 350;
+  if (!planId) return 399;
   const key = String(planId).toLowerCase().trim();
   if (PLAN_PRICES_INR[key]) {
     return PLAN_PRICES_INR[key];
@@ -70,7 +72,7 @@ function calculatePlanPriceRupees(planId) {
   if (key.includes('annual') || key.includes('year')) {
     return 2499;
   }
-  return 350;
+  return 399;
 }
 
 // 1. GET /api/payment/config
@@ -85,15 +87,15 @@ app.get('/api/payment/config', (_req, res) => {
 
 // 2. POST /api/payment/create-order
 // - Receives planId, amount, and userId
-// - Calculates finalAmount = Math.round(Number(req.body.amount || 350) * 100)
+// - Calculates finalAmount = Math.round(Number(req.body.amount || 399) * 100)
 // - Creates an order with razorpay.orders.create({ amount: finalAmount, currency: "INR", receipt: `rec_${Date.now()}` })
 // - Returns { orderId: order.id, amount: order.amount, currency: "INR" }
 app.post('/api/payment/create-order', async (req, res) => {
   try {
     const { planId, userId, amount } = req.body;
 
-    const resolvedPrice = Number(amount || (planId ? calculatePlanPriceRupees(planId) : 350) || 350);
-    const finalAmount = Math.round(Number(req.body.amount || resolvedPrice || 350) * 100);
+    const resolvedPrice = Number(amount || (planId ? calculatePlanPriceRupees(planId) : 399) || 399);
+    const finalAmount = Math.round(Number(req.body.amount || resolvedPrice || 399) * 100);
     const receipt = `rec_${Date.now()}`;
 
     try {
